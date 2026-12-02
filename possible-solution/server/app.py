@@ -91,6 +91,14 @@ def _anthropic_reply(message):
         return None
 
     model = os.environ.get('ANTHROPIC_MODEL', 'claude-sonnet-4-5')
+    reply = _cached_anthropic_reply(api_key, model, message)
+    if reply is None:
+        _cached_anthropic_reply.cache_clear()
+    return reply
+
+
+@lru_cache(maxsize=256)
+def _cached_anthropic_reply(api_key, model, message):
     payload = json.dumps({
         'model': model,
         'max_tokens': 500,
