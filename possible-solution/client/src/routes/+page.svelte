@@ -1,5 +1,8 @@
 <script lang="ts">
-    import type { Airport } from "$lib";
+    interface Airport {
+        id: number;
+        name: string;
+    }
     export let data;
 
     export let form;
@@ -48,4 +51,8 @@
 
 {#if form && form.result}
     <div>There is a {Math.round(form.result.delay * 100)}% chance of a delay. We are {Math.round(form.result.certainty * 100)}% sure.</div>
+{/if}
+
+{#if form && form.error}
+    <div role="alert">{form.error}</div>
 {/if}

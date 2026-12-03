@@ -8,21 +8,34 @@
 
 export async function load({ fetch }) {
   const res = await fetch(`http://localhost:5000/airports`);
+  if (!res.ok) {
+    throw new Error('Airport service is unavailable');
+  }
   const airports = await res.json();
-  // console.log({airports})
   return {airports};
 }
 
 export const actions = {
   getDelay: async ({fetch, request}) => {
-    // get form data
     const data = await request.formData();
+    const dayOfWeek = Number(data.get('day'));
+    const airportId = Number(data.get('airport'));
 
-    const day_of_week = data.get('day');
-    const airport_id = data.get('airport');
+    if (!Number.isInteger(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) {
+      return {error: 'Choose a valid day'};
+    }
+    if (!Number.isInteger(airportId) || airportId <= 0) {
+      return {error: 'Choose a valid airport'};
+    }
 
-    // make request to server
-    const res = await fetch(`http://localhost:5000/predict?day_of_week=${day_of_week}&airport_id=${airport_id}`)
+    const params = new URLSearchParams({
+      day_of_week: String(dayOfWeek),
+      airport_id: String(airportId)
+    });
+    const res = await fetch(`http://localhost:5000/predict?${params}`)
+    if (!res.ok) {
+      return {error: 'The delay service is unavailable'};
+    }
     const result = await res.json();
     return {result};
   }
