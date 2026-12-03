@@ -1,65 +1,63 @@
-# Create a base Flask server
+import csv
+import json
+import math
+from pathlib import Path
 
-import pickle
-from flask import Flask, request, jsonify
+from flask import Flask, jsonify, request
+
+
+BASE_DIR = Path(__file__).resolve().parent
 
 app = Flask(__name__)
 
-# Enable cors
-@app.after_request
-def after_request(response):
-    """
-    Enable CORS
-    """
-    response.headers.add('Access-Control-Allow-Origin', '*')
-    response.headers.add('Access-Control-Allow-Headers', 'Content-Type,Authorization')
-    return response
+with (BASE_DIR / 'model.json').open('r', encoding='utf-8') as model_file:
+    model = json.load(model_file)
 
 
-# Load model from pickle file
-model = pickle.load(open('model.pkl', 'rb'))
+def parse_positive_int(name):
+    value = request.args.get(name)
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
-# Model takes two parameters - day of week and airport id, then returns a prediction of flight delay
+
 @app.route('/predict', methods=['GET'])
 def predict():
-    """
-    Takes two parameters - day of week and airport id, then returns a prediction of flight delay
-    """
-    # Store day_of_week as int
-    day_of_week = int(request.args.get('day_of_week'))
-    airport_id = int(request.args.get('airport_id'))
-    prediction = model.predict_proba([[day_of_week, airport_id]])[0]
-    
-    # Split prediction string by space
-    prediction = str(prediction).split(' ')
+    day_of_week = parse_positive_int('day_of_week')
+    airport_id = parse_positive_int('airport_id')
 
-    # store first value from prediction as certainty, and remove the first character
-    certainty = float(prediction[0][2:])
+    if day_of_week is None or not 1 <= day_of_week <= 7:
+        return jsonify({'error': 'day_of_week must be an integer from 1 to 7'}), 400
+    if airport_id is None or airport_id <= 0:
+        return jsonify({'error': 'airport_id must be a positive integer'}), 400
 
-    # store second value from prediction as delay, and remove the last character
-    delay = float(prediction[1][:-1])
+    score = model['intercept'][0]
+    for coefficient, feature in zip(model['coefficients'][0], (day_of_week, airport_id)):
+        score += coefficient * feature
 
-    # return prediction as json
+    delay = 1 / (1 + math.exp(-score))
+    certainty = max(delay, 1 - delay)
     return jsonify({'certainty': certainty, 'delay': delay})
 
-# Create a new route called airports with method of get
+
 @app.route('/airports', methods=['GET'])
 def airports():
-    # Load airports from csv file
-    airports = open('airports.csv', 'r').readlines()
+    airport_list = []
+    with (BASE_DIR / 'airports.csv').open('r', encoding='utf-8', newline='') as airport_file:
+        for row in csv.DictReader(airport_file):
+            try:
+                airport_id = int(row['OriginAirportID'])
+                airport_name = row['OriginAirportName'].strip()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if airport_name:
+                airport_list.append({'id': airport_id, 'name': airport_name})
 
-    # Remove first line of airports
-    airports.pop(0)
+    return jsonify(sorted(airport_list, key=lambda airport: airport['name']))
 
-    # Create list with dictionary of airports
-    # First value is id, second is name
-    # Convert id to integer
-    # Remove last character from name
-    airports = [{'id': int(airport.split(',')[0]), 'name': airport.split(',')[1][:-1]} for airport in airports]
-    # Sort by name
-    airports = sorted(airports, key=lambda k: k['name'])
-
-    return jsonify(airports)
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(host='127.0.0.1', port=5000, debug=False)
